@@ -1,0 +1,35 @@
+insert into public.spots (
+  name, slug, country, region, city, latitude, longitude, description, spot_type, bottom_type,
+  beach_orientation_deg, recommended_level, ideal_wave_min_m, ideal_wave_max_m,
+  ideal_swell_period_min_s, ideal_swell_period_max_s, ideal_swell_direction_min_deg,
+  ideal_swell_direction_max_deg, ideal_wind_direction_min_deg, ideal_wind_direction_max_deg,
+  ideal_wind_speed_max_kmh, ideal_tide
+) values
+('Batz-sur-Mer Plage Valentin', 'batz-sur-mer-plage-valentin', 'France', 'Loire-Atlantique', 'Batz-sur-Mer', 47.2779, -2.4946, 'Grande plage exposee de la presqu ile guerandaise, sensible a la houle d ouest.', 'beach break', 'sand/rock', 235, 'intermediate', 0.6, 1.8, 8, 14, 230, 300, 45, 125, 22, 'mid'),
+('Pornichet', 'pornichet', 'France', 'Loire-Atlantique', 'Pornichet', 47.2589, -2.3445, 'Spot de baie plus abrite, interessant quand la houle rentre suffisamment.', 'beach break', 'sand', 205, 'beginner', 0.4, 1.3, 7, 12, 220, 290, 30, 110, 18, 'mid-high'),
+('Saint-Gilles-Croix-de-Vie', 'saint-gilles-croix-de-vie', 'France', 'Vendee', 'Saint-Gilles-Croix-de-Vie', 46.6917, -1.9481, 'Grande plage vendeenne accessible avec plusieurs pics selon les bancs de sable.', 'beach break', 'sand', 250, 'intermediate', 0.6, 1.8, 8, 14, 240, 300, 45, 120, 22, 'mid'),
+('Saint-Brevin-les-Pins', 'saint-brevin-les-pins', 'France', 'Loire-Atlantique', 'Saint-Brevin-les-Pins', 47.2282, -2.1689, 'Longue plage proche de l estuaire, conditions souvent plus modestes et variables.', 'beach break', 'sand', 240, 'beginner', 0.4, 1.4, 7, 12, 230, 295, 40, 120, 20, 'mid')
+on conflict (slug) do update set
+  name = excluded.name,
+  country = excluded.country,
+  region = excluded.region,
+  city = excluded.city,
+  latitude = excluded.latitude,
+  longitude = excluded.longitude,
+  description = excluded.description,
+  spot_type = excluded.spot_type,
+  bottom_type = excluded.bottom_type,
+  beach_orientation_deg = excluded.beach_orientation_deg,
+  recommended_level = excluded.recommended_level,
+  ideal_wave_min_m = excluded.ideal_wave_min_m,
+  ideal_wave_max_m = excluded.ideal_wave_max_m,
+  ideal_swell_period_min_s = excluded.ideal_swell_period_min_s,
+  ideal_swell_period_max_s = excluded.ideal_swell_period_max_s,
+  ideal_swell_direction_min_deg = excluded.ideal_swell_direction_min_deg,
+  ideal_swell_direction_max_deg = excluded.ideal_swell_direction_max_deg,
+  ideal_wind_direction_min_deg = excluded.ideal_wind_direction_min_deg,
+  ideal_wind_direction_max_deg = excluded.ideal_wind_direction_max_deg,
+  ideal_wind_speed_max_kmh = excluded.ideal_wind_speed_max_kmh,
+  ideal_tide = excluded.ideal_tide,
+  is_active = true,
+  updated_at = now();

@@ -1,0 +1,138 @@
+# Surf Conditions
+
+MVP SaaS Next.js + Supabase pour suivre les conditions de surf par spot : carte interactive, score de conditions, détail météo-marine, favoris, profil utilisateur, admin et résumé IA avec fallback local.
+
+## Stack
+
+- Next.js App Router, TypeScript
+- Tailwind CSS, composants UI simples inspirés shadcn/ui
+- MapLibre GL JS
+- Supabase Postgres/Auth/RLS
+- Open-Meteo Weather API + Marine API
+- LLM compatible via couche `lib/services/llm-summary.ts`, fallback local si aucune clé n’est configurée
+- Recharts, Zod, React Hook Form
+
+## Lancer en local
+
+1. Installer les dépendances :
+
+```bash
+npm install
+```
+
+2. Copier ou remplir l’environnement local :
+
+```bash
+cp .env.example .env
+```
+
+3. Créer un projet Supabase gratuit de développement/test, puis remplir :
+
+```bash
+APP_ENV=development
+NEXT_PUBLIC_APP_ENV=development
+NEXT_PUBLIC_APP_URL=http://localhost:3000
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+SUPABASE_DB_URL=
+LLM_PROVIDER=gemini
+LLM_API_KEY=
+LLM_MODEL=gemini-2.5-flash
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+CRON_SECRET=
+```
+
+4. Exécuter les migrations SQL dans Supabase SQL Editor, dans l’ordre :
+
+- `supabase/migrations/001_initial_schema.sql`
+- `supabase/migrations/002_seed_spots.sql`
+
+5. Démarrer :
+
+```bash
+npm run dev
+```
+
+## Environnements
+
+Le projet est préparé pour séparer les ressources de test et de production :
+
+- `.env` : développement local, chargé par `npm run dev`
+- `.env.test` : staging/test, chargé par `npm run dev:test`, `npm run build:test`, `npm run start:test`
+- `.env.production` : production locale, chargé par `npm run build:prod`, `npm run start:prod`
+
+Utilise idéalement deux projets Supabase distincts :
+
+- `surf-conditions-test` pour les tests, seeds, essais admin et sync météo
+- `surf-conditions-prod` pour les vrais utilisateurs
+
+La variable `NEXT_PUBLIC_SUPABASE_URL` doit toujours être l’URL API Supabase, par exemple `https://xxxx.supabase.co`. Ne mets jamais l’URL Postgres directe dans une variable `NEXT_PUBLIC_*`.
+
+Scripts utiles :
+
+```bash
+npm run dev
+npm run dev:test
+npm run build:test
+npm run build:prod
+```
+
+## Synchronisation météo
+
+Route manuelle :
+
+```bash
+curl -X POST http://localhost:3000/api/sync-conditions \
+  -H "x-cron-secret: $CRON_SECRET"
+```
+
+Pour Supabase Cron, planifier deux appels HTTP vers `/api/sync-conditions` avec le header `x-cron-secret`, à `00:00` et `12:00` Europe/Paris. Une alternative gratuite consiste à utiliser GitHub Actions avec le même appel `curl`.
+
+## IA
+
+Variables optionnelles :
+
+```bash
+LLM_PROVIDER=gemini
+LLM_API_KEY=
+LLM_MODEL=gemini-2.5-flash
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+```
+
+Sans configuration LLM, le service génère un résumé déterministe basé sur les règles et mentionne le fallback.
+
+## Admin
+
+Le premier admin doit être promu directement en base :
+
+```sql
+update public.profiles set role = 'admin' where email = 'vous@example.com';
+```
+
+`/admin` permet de lister utilisateurs/spots, créer un spot simple, consulter les dernières conditions/logs et lancer une synchronisation manuelle.
+
+## Sécurité
+
+Toutes les tables ont RLS activé. Les profils et favoris sont isolés par utilisateur, les spots actifs et conditions sont publics en lecture, et les opérations sensibles sont réservées aux admins ou à la clé service role côté serveur.
+
+## Déploiement gratuit
+
+- Frontend : Vercel Free Tier
+- Base/auth : Supabase Free Tier
+- Variables d’environnement : configurer les valeurs de `.env.production` dans Vercel, sans commiter les secrets
+- Après déploiement, définir `NEXT_PUBLIC_APP_URL` avec l’URL Vercel
+
+## GitHub
+
+Remote configuré localement :
+
+```bash
+origin https://github.com/AntoineCorrignan/surfing_conditions.git
+```
+
+Les fichiers `.env`, `.env.test` et `.env.production` sont ignorés par Git pour éviter de publier des secrets.
+
+## Disclaimer
+
+Les prévisions sont indicatives et ne remplacent pas l’observation locale, l’expérience, ni les règles de sécurité en mer.

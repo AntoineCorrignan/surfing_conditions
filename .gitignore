@@ -1,0 +1,15 @@
+.next
+.next.broken
+.next.broken-*
+.next.broken-current
+node_modules
+.env
+.env.local
+.env.test
+.env.production
+.env*.local
+supabase/.temp
+coverage
+dist
+*.log
+.DS_Store
