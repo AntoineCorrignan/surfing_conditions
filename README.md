@@ -141,6 +141,62 @@ Toutes les tables ont RLS activé. Les profils et favoris sont isolés par utili
 - Variables d’environnement : configurer les valeurs de `.env.production` dans Vercel, sans commiter les secrets
 - Après déploiement, définir `NEXT_PUBLIC_APP_URL` avec l’URL Vercel
 
+### Variables Vercel production
+
+Dans Vercel > Project > Settings > Environment Variables, ajoute ces variables pour l’environnement `Production` :
+
+```bash
+APP_ENV=production
+NEXT_PUBLIC_APP_ENV=production
+NEXT_PUBLIC_APP_URL=https://ton-domaine.vercel.app
+
+NEXT_PUBLIC_SUPABASE_URL=https://xxxx.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_xxx
+SUPABASE_SERVICE_ROLE_KEY=sb_secret_xxx
+
+LLM_PROVIDER=gemini
+LLM_API_KEY=xxx
+LLM_MODEL=gemini-2.5-flash
+LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta
+
+CRON_SECRET=xxx
+
+OPEN_METEO_WEATHER_BASE_URL=https://api.open-meteo.com/v1/forecast
+OPEN_METEO_MARINE_BASE_URL=https://marine-api.open-meteo.com/v1/marine
+
+NEXT_PUBLIC_ENABLE_AI_SUMMARIES=true
+NEXT_PUBLIC_ENABLE_ADMIN=true
+NEXT_PUBLIC_ENABLE_SYNC=true
+
+LOG_LEVEL=warn
+SYNC_TIMEZONE=Europe/Paris
+```
+
+`SUPABASE_DB_URL` n’est pas nécessaire au runtime Vercel. Garde-le plutôt en local pour les migrations ou scripts.
+
+Vercel fournit automatiquement `VERCEL`, `VERCEL_ENV` et `VERCEL_URL`. Ne les crée pas à la main. L’app utilise `NEXT_PUBLIC_APP_URL`, donc renseigne-la avec l’URL publique finale puis redéploie.
+
+### Supabase Auth production
+
+Dans Supabase prod > Authentication > URL Configuration :
+
+- `Site URL` : `https://ton-domaine.vercel.app`
+- `Redirect URLs` :
+  - `https://ton-domaine.vercel.app/**`
+  - `http://localhost:3000/**`
+  - `http://localhost:3001/**`
+
+Garde les URL localhost seulement pour le développement/test.
+
+### Branche de déploiement Vercel
+
+Vercel peut déployer n’importe quelle branche GitHub comme branche de production. Par convention, beaucoup de projets utilisent `main`, mais ce projet peut aussi utiliser :
+
+- `test` : environnement local/staging et essais
+- `prod` : branche reliée à la production Vercel
+
+Dans Vercel > Project > Settings > Git, configure `Production Branch` sur `prod` si tu veux garder `main` comme base stable séparée.
+
 ## GitHub
 
 Remote configuré localement :
