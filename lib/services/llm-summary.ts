@@ -27,12 +27,14 @@ const systemPrompt = [
   "Tu es un assistant spécialisé dans l’analyse pédagogique des conditions de surf.",
   "Tu dois utiliser uniquement les données fournies dans le contexte JSON.",
   "N’invente aucune donnée absente, aucune observation locale et aucune généralité non reliée aux valeurs fournies.",
-  "Explique brièvement pourquoi les valeurs disponibles sont favorables, moyennes ou risquées.",
-  "Quand le niveau utilisateur est fourni, adapte la recommandation à ce niveau.",
-  "Quand le modèle de planche est fourni, explique prudemment ce que les conditions disponibles impliquent pour cette planche, sans inventer ses dimensions exactes.",
+  "Le résumé doit surtout expliquer pourquoi les conditions sont bonnes, moyennes ou mauvaises à partir des valeurs disponibles.",
+  "Relie naturellement cette lecture au niveau utilisateur fourni, sans répéter la formule 'par rapport au profil'.",
+  "Quand le modèle de planche est fourni, explique prudemment ce que les conditions disponibles impliquent pour cette planche, sans inventer ses dimensions exactes ni ses caractéristiques absentes.",
+  "Pour chaque point important, donne une cause concrète : taille de houle, période, vent, orientation, marée ou score quand ces données existent.",
+  "Évite les phrases génériques de prudence et les disclaimers de sécurité : ils sont déjà affichés ailleurs dans l’interface.",
   "Le but est d’aider l’utilisateur à mieux lire les conditions, mais chaque explication doit partir d’une valeur du contexte.",
   "Format : 5 à 8 lignes courtes, sans markdown, sans titre.",
-  "Termine par une recommandation pratique et prudente."
+  "Termine par une recommandation pratique courte, directement liée aux données du créneau."
 ].join(" ");
 
 export async function generateSurfSummary(input: SummaryInput) {
@@ -101,6 +103,7 @@ async function generateGeminiSummary(input: SummaryInput, apiKey: string, model:
     JSON.stringify(input),
     "Rappel : chaque commentaire pédagogique doit citer ou reformuler une donnée présente dans le contexte.",
     "Si une donnée manque, dis qu’elle n’est pas disponible au lieu de la déduire.",
+    "Ne rajoute pas de disclaimer général sur la sécurité, la prudence en mer ou l'observation locale.",
     "Ne coupe jamais le nom du spot et n’abrège pas les phrases.",
   ].join("\n\n");
 
@@ -156,21 +159,21 @@ function buildRuleBasedSummary(input: SummaryInput) {
   const lines = [
     `Conditions ${labelFr[input.label]} à ${input.spot.name}${input.score == null ? "" : `, score ${input.score}/100`}.`,
     waveHeight != null
-      ? `La houle autour de ${waveHeight.toFixed(1)} m donne une indication sur la taille attendue des vagues pour ce créneau.`
+      ? `La houle autour de ${waveHeight.toFixed(1)} m pèse directement sur la facilité du créneau : plus elle monte, plus le take-off et le placement demandent de marge.`
       : "Hauteur de houle non disponible.",
     wavePeriod != null
-      ? `La période autour de ${wavePeriod.toFixed(0)} s aide à estimer l'énergie de la houle sur ce spot.`
+      ? `La période autour de ${wavePeriod.toFixed(0)} s indique l'énergie de la houle : elle aide à comprendre si les vagues seront molles, régulières ou plus puissantes.`
       : "Période de houle non disponible.",
     condition?.wind_speed_kmh != null
-      ? `Le vent autour de ${condition.wind_speed_kmh.toFixed(0)} km/h peut lisser ou dégrader le plan d'eau selon son orientation.`
+      ? `Le vent autour de ${condition.wind_speed_kmh.toFixed(0)} km/h explique une partie de la qualité : faible ou bien orienté il garde une surface plus lisible, plus fort il peut dégrader les sections.`
       : "Vent non disponible.",
     input.userLevel
-      ? `Lecture adaptée à un niveau ${surfLevelFr[input.userLevel]}.`
+      ? `Pour un niveau ${surfLevelFr[input.userLevel]}, ces valeurs donnent une idée du niveau d'engagement et de tolérance aux erreurs sur ce créneau.`
       : `Spot recommandé niveau ${surfLevelFr[input.spot.recommended_level]}.`,
     input.boardModel
-      ? `Planche renseignée : ${input.boardModel}. À confronter aux valeurs de houle, période et vent ci-dessus.`
+      ? `Avec ${input.boardModel}, la lecture dépend surtout des valeurs ci-dessus : taille pour le départ, période pour la puissance, vent pour la tenue de ligne.`
       : "Aucun modèle de planche n'est renseigné dans le profil.",
-    "Résumé automatique basé sur les règles. Prévisions indicatives : observe toujours les conditions locales et respecte les règles de sécurité en mer."
+    "Choisis ce créneau seulement si les points favorables compensent clairement les limites indiquées par les données."
   ];
 
   return lines.join("\n");
