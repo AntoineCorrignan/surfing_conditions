@@ -29,16 +29,17 @@ export async function POST(request: Request) {
   const { data: conditions } = await query;
   const condition = ((conditions as unknown as SpotCondition[] | null)?.[0] ?? null);
   const { data: profileRow } = auth.user
-    ? await supabase.from("profiles").select("surf_level").eq("id", auth.user.id).maybeSingle()
+    ? await supabase.from("profiles").select("surf_level, board_model").eq("id", auth.user.id).maybeSingle()
     : { data: null };
-  const profile = profileRow as unknown as Pick<Profile, "surf_level"> | null;
+  const profile = profileRow as unknown as Pick<Profile, "surf_level" | "board_model"> | null;
 
   const result = await generateSurfSummary({
     spot,
     condition,
     score: condition?.condition_score ?? null,
     label: condition?.condition_label ?? "unknown",
-    userLevel: profile?.surf_level ?? null
+    userLevel: profile?.surf_level ?? null,
+    boardModel: profile?.board_model ?? null
   });
 
   await supabase.from("ai_summaries").insert({
@@ -47,7 +48,7 @@ export async function POST(request: Request) {
     forecast_time: condition?.forecast_time ?? null,
     summary: result.summary,
     model: result.model,
-    input_snapshot: { spot, condition }
+    input_snapshot: { spot, condition, userLevel: profile?.surf_level ?? null, boardModel: profile?.board_model ?? null }
   });
 
   return NextResponse.json(result);

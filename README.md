@@ -89,6 +89,24 @@ curl -X POST http://localhost:3000/api/sync-conditions \
 
 Pour Supabase Cron, planifier deux appels HTTP vers `/api/sync-conditions` avec le header `x-cron-secret`, à `00:00` et `12:00` Europe/Paris. Une alternative gratuite consiste à utiliser GitHub Actions avec le même appel `curl`.
 
+### GitHub Actions
+
+Le workflow `.github/workflows/sync-surf-conditions.yml` est prêt. Il tourne toutes les heures côté GitHub, mais ne déclenche réellement la synchronisation qu’à `00:00` et `12:00` heure Europe/Paris. Cela évite les décalages liés au passage heure d’été / heure d’hiver.
+
+Configurer les secrets GitHub du dépôt :
+
+- `SYNC_APP_URL` : URL publique de l’app déployée, par exemple `https://ton-app.vercel.app`
+- `CRON_SECRET` : même valeur que `CRON_SECRET` dans l’environnement Vercel ciblé
+
+La route appelée est :
+
+```bash
+POST $SYNC_APP_URL/api/sync-conditions
+header: x-cron-secret: $CRON_SECRET
+```
+
+Le workflow peut aussi être lancé manuellement depuis l’onglet GitHub Actions avec `workflow_dispatch`.
+
 ## IA
 
 Variables optionnelles :

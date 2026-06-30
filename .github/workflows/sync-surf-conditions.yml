@@ -1,0 +1,41 @@
+name: Sync surf conditions
+
+on:
+  schedule:
+    # GitHub schedules are UTC. Run hourly and gate on Europe/Paris time below
+    # so 00:00 and 12:00 keep working across daylight-saving changes.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Decide whether to run
+        id: schedule
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PARIS_HOUR=$(TZ=Europe/Paris date +%H)
+          if [ "$PARIS_HOUR" = "00" ] || [ "$PARIS_HOUR" = "12" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Trigger sync endpoint
+        if: steps.schedule.outputs.should_run == 'true'
+        shell: bash
+        env:
+          APP_URL: ${{ secrets.SYNC_APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          test -n "$APP_URL"
+          test -n "$CRON_SECRET"
+
+          curl --fail-with-body --request POST "$APP_URL/api/sync-conditions" \
+            --header "x-cron-secret: $CRON_SECRET"

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import Link from "next/link";
 import { SpotAdminForm } from "@/components/admin/spot-admin-form";
 import { SyncButton } from "@/components/admin/sync-button";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -12,7 +13,7 @@ export default async function AdminPage() {
 
   const { data: profileRow } = await supabase.from("profiles").select("*").eq("id", auth.user.id).single();
   const profile = profileRow as unknown as Profile | null;
-  if (profile?.role !== "admin") redirect("/");
+  if (profile?.role !== "admin") return <AdminAccessDenied />;
 
   const [{ data: profiles }, { data: spots }, { data: logs }, { data: conditions }] = await Promise.all([
     supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(50),
@@ -59,6 +60,28 @@ export default async function AdminPage() {
           </div>
         </section>
       </div>
+    </main>
+  );
+}
+
+function AdminAccessDenied() {
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-16">
+      <section className="rounded-lg border border-ocean-100 bg-white/90 p-6 shadow-soft">
+        <p className="text-sm font-bold uppercase text-ocean-700">Accès réservé</p>
+        <h1 className="mt-2 text-3xl font-black text-ocean-900">Admin indisponible pour ce compte</h1>
+        <p className="mt-3 text-ocean-900/70">
+          La page admin existe, mais elle est accessible uniquement aux profils dont le rôle est `admin`.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link className="inline-flex h-10 items-center rounded-md bg-ocean-700 px-4 text-sm font-bold text-white hover:bg-ocean-900" href="/profile">
+            Voir mon profil
+          </Link>
+          <Link className="inline-flex h-10 items-center rounded-md border border-ocean-100 bg-white px-4 text-sm font-bold text-ocean-900 hover:bg-ocean-50" href="/">
+            Retour accueil
+          </Link>
+        </div>
+      </section>
     </main>
   );
 }

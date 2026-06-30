@@ -7,6 +7,7 @@ type SummaryInput = {
   label: ConditionLabel;
   reasons?: string[];
   userLevel?: SurfLevel | null;
+  boardModel?: string | null;
 };
 
 const labelFr: Record<ConditionLabel, string> = {
@@ -21,6 +22,18 @@ const surfLevelFr: Record<SurfLevel, string> = {
   intermediate: "intermédiaire",
   advanced: "confirmé"
 };
+
+const systemPrompt = [
+  "Tu es un assistant spécialisé dans l’analyse pédagogique des conditions de surf.",
+  "Tu dois utiliser uniquement les données fournies dans le contexte JSON.",
+  "N’invente aucune donnée absente, aucune observation locale et aucune généralité non reliée aux valeurs fournies.",
+  "Explique brièvement pourquoi les valeurs disponibles sont favorables, moyennes ou risquées.",
+  "Quand le niveau utilisateur est fourni, adapte la recommandation à ce niveau.",
+  "Quand le modèle de planche est fourni, explique prudemment ce que les conditions disponibles impliquent pour cette planche, sans inventer ses dimensions exactes.",
+  "Le but est d’aider l’utilisateur à mieux lire les conditions, mais chaque explication doit partir d’une valeur du contexte.",
+  "Format : 5 à 8 lignes courtes, sans markdown, sans titre.",
+  "Termine par une recommandation pratique et prudente."
+].join(" ");
 
 export async function generateSurfSummary(input: SummaryInput) {
   const provider = process.env.LLM_PROVIDER?.toLowerCase();
@@ -58,8 +71,7 @@ export async function generateSurfSummary(input: SummaryInput) {
       messages: [
         {
           role: "system",
-          content:
-            "Tu es un assistant spécialisé dans l’analyse des conditions de surf. À partir des données fournies uniquement, rédige un résumé court, clair et prudent en français. N’invente aucune donnée. Explique les facteurs principaux : houle, période, vent, marée, niveau utilisateur. Adapte clairement la recommandation au niveau du surfeur si fourni. Termine par une recommandation pratique et prudente."
+          content: systemPrompt
         },
         { role: "user", content: JSON.stringify(input) }
       ],
@@ -84,15 +96,12 @@ export async function generateSurfSummary(input: SummaryInput) {
 async function generateGeminiSummary(input: SummaryInput, apiKey: string, model: string) {
   const baseUrl = process.env.LLM_BASE_URL ?? "https://generativelanguage.googleapis.com/v1beta";
   const prompt = [
-    "Tu es un assistant spécialisé dans l’analyse des conditions de surf.",
-    "À partir des données fournies uniquement, rédige un résumé court, clair et prudent en français.",
-    "Format attendu : 4 à 6 lignes courtes, sans markdown, sans titre.",
-    "N’invente aucune donnée.",
-    "Explique les facteurs principaux : houle, période, vent, marée, niveau utilisateur.",
-    "Adapte clairement la recommandation au niveau du surfeur si userLevel est fourni.",
+    systemPrompt,
+    "Contexte JSON :",
+    JSON.stringify(input),
+    "Rappel : chaque commentaire pédagogique doit citer ou reformuler une donnée présente dans le contexte.",
+    "Si une donnée manque, dis qu’elle n’est pas disponible au lieu de la déduire.",
     "Ne coupe jamais le nom du spot et n’abrège pas les phrases.",
-    "Termine par une recommandation pratique.",
-    JSON.stringify(input)
   ].join("\n\n");
 
   const response = await fetch(`${baseUrl}/models/${model}:generateContent?key=${apiKey}`, {
@@ -142,20 +151,25 @@ function normalizeSummary(value: unknown) {
 
 function buildRuleBasedSummary(input: SummaryInput) {
   const condition = input.condition;
+  const waveHeight = condition?.swell_wave_height_m ?? condition?.wave_height_m;
+  const wavePeriod = condition?.swell_wave_period_s ?? condition?.wave_period_s;
   const lines = [
     `Conditions ${labelFr[input.label]} à ${input.spot.name}${input.score == null ? "" : `, score ${input.score}/100`}.`,
-    condition?.swell_wave_height_m != null || condition?.wave_height_m != null
-      ? `Houle autour de ${(condition.swell_wave_height_m ?? condition.wave_height_m)?.toFixed(1)} m.`
+    waveHeight != null
+      ? `La houle autour de ${waveHeight.toFixed(1)} m donne une indication sur la taille attendue des vagues pour ce créneau.`
       : "Hauteur de houle non disponible.",
-    condition?.swell_wave_period_s != null || condition?.wave_period_s != null
-      ? `Période autour de ${(condition.swell_wave_period_s ?? condition.wave_period_s)?.toFixed(0)} s.`
+    wavePeriod != null
+      ? `La période autour de ${wavePeriod.toFixed(0)} s aide à estimer l'énergie de la houle sur ce spot.`
       : "Période de houle non disponible.",
     condition?.wind_speed_kmh != null
-      ? `Vent autour de ${condition.wind_speed_kmh.toFixed(0)} km/h.`
+      ? `Le vent autour de ${condition.wind_speed_kmh.toFixed(0)} km/h peut lisser ou dégrader le plan d'eau selon son orientation.`
       : "Vent non disponible.",
     input.userLevel
       ? `Lecture adaptée à un niveau ${surfLevelFr[input.userLevel]}.`
       : `Spot recommandé niveau ${surfLevelFr[input.spot.recommended_level]}.`,
+    input.boardModel
+      ? `Planche renseignée : ${input.boardModel}. À confronter aux valeurs de houle, période et vent ci-dessus.`
+      : "Aucun modèle de planche n'est renseigné dans le profil.",
     "Résumé automatique basé sur les règles. Prévisions indicatives : observe toujours les conditions locales et respecte les règles de sécurité en mer."
   ];
 
