@@ -28,6 +28,7 @@ export async function POST(request: Request) {
     : supabase.from("spot_conditions").select("*").eq("spot_id", body.spotId).order("forecast_time", { ascending: false }).limit(1);
   const { data: conditions } = await query;
   const condition = ((conditions as unknown as SpotCondition[] | null)?.[0] ?? null);
+  const tideTrend = condition ? await getTideTrend(supabase, body.spotId, condition) : "unknown";
   const { data: profileRow } = auth.user
     ? await supabase.from("profiles").select("surf_level, board_model").eq("id", auth.user.id).maybeSingle()
     : { data: null };
@@ -38,6 +39,7 @@ export async function POST(request: Request) {
     condition,
     score: condition?.condition_score ?? null,
     label: condition?.condition_label ?? "unknown",
+    tideTrend,
     userLevel: profile?.surf_level ?? null,
     boardModel: profile?.board_model ?? null
   });
@@ -48,8 +50,39 @@ export async function POST(request: Request) {
     forecast_time: condition?.forecast_time ?? null,
     summary: result.summary,
     model: result.model,
-    input_snapshot: { spot, condition, userLevel: profile?.surf_level ?? null, boardModel: profile?.board_model ?? null }
+    input_snapshot: { spot, condition, tideTrend, userLevel: profile?.surf_level ?? null, boardModel: profile?.board_model ?? null }
   });
 
   return NextResponse.json(result);
+}
+
+async function getTideTrend(
+  supabase: Awaited<ReturnType<typeof createSupabaseServerClient>>,
+  spotId: string,
+  condition: SpotCondition
+) {
+  if (condition.tide_height_m == null) return "unknown" as const;
+
+  const { data } = await supabase
+    .from("spot_conditions")
+    .select("forecast_time, tide_height_m")
+    .eq("spot_id", spotId)
+    .not("tide_height_m", "is", null)
+    .order("forecast_time", { ascending: true })
+    .limit(120);
+
+  const rows = (data ?? []) as Pick<SpotCondition, "forecast_time" | "tide_height_m">[];
+  const currentTime = new Date(condition.forecast_time).getTime();
+  const currentIndex = rows.findIndex((row) => new Date(row.forecast_time).getTime() === currentTime);
+  if (currentIndex === -1) return "unknown" as const;
+
+  const before = rows[currentIndex - 1]?.tide_height_m;
+  const after = rows[currentIndex + 1]?.tide_height_m;
+  const reference = after ?? before;
+  if (reference == null) return "unknown" as const;
+
+  const delta = Number(reference) - Number(condition.tide_height_m);
+  const normalizedDelta = after == null ? -delta : delta;
+  if (Math.abs(normalizedDelta) < 0.05) return "stable" as const;
+  return normalizedDelta > 0 ? "rising" as const : "falling" as const;
 }
