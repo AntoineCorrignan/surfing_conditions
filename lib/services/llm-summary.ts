@@ -60,6 +60,8 @@ const systemPrompt = [
   "Si tideTrend vaut rising, falling ou stable, tu peux parler de marée montante, descendante ou stable. Si tideTrend vaut unknown, ne parle pas de marée montante ou descendante.",
   "Ne qualifie jamais la marée d'idéale sans lier cette phrase à ideal_tide ou à une donnée fournie.",
   "Ne fais pas une liste technique champ par champ : écris un petit paragraphe fluide de 4 à 6 phrases.",
+  "Varie la phrase de synthèse finale selon les données et évite de répéter la même idée ou le même niveau deux fois.",
+  "Si tu as déjà mentionné le niveau dans le paragraphe, ne le répète pas dans la dernière phrase.",
   "Évite les phrases génériques de prudence et les disclaimers de sécurité : ils sont déjà affichés ailleurs dans l’interface.",
   "Le but est que l’utilisateur comprenne ce qu’il risque de ressentir une fois dans l’eau, tout en apprenant à lire les conditions.",
   "Format : un seul paragraphe, sans markdown, sans titre.",
@@ -201,11 +203,26 @@ function buildRuleBasedSummary(input: SummaryInput) {
     tideSentence,
     input.boardModel
       ? `Avec ${input.boardModel}, le créneau semble surtout à juger sur la facilité de départ, la tenue de ligne et la puissance indiquées par ces valeurs.`
-      : `Pour un niveau ${level}, ces valeurs donnent une bonne idée du plaisir probable et de la marge disponible.`,
-    `Ce créneau semble ${input.label === "good" ? "favorable pour prendre du plaisir" : input.label === "average" ? "jouable, mais avec quelques compromis à accepter" : "peu confortable si tu cherches une session simple"} pour un niveau ${level}.`
+      : `Pour un niveau ${level}, ces valeurs indiquent surtout le niveau d'engagement et la marge d'erreur probable.`,
+    buildClosingSentence(input)
   ].filter(Boolean);
 
   return lines.join(" ");
+}
+
+function buildClosingSentence(input: SummaryInput) {
+  if (input.label === "good") {
+    return input.userLevel === "beginner"
+      ? "Ce créneau semble bien placé pour progresser tranquillement et prendre quelques vagues sans chercher la performance."
+      : "Ce créneau semble favorable pour une session plaisante, avec assez d'éléments positifs pour se mettre à l'eau sereinement.";
+  }
+  if (input.label === "average") {
+    return "Ce créneau semble jouable, mais le plaisir dépendra surtout de ta tolérance aux compromis indiqués par le vent, la houle ou la marée.";
+  }
+  if (input.label === "bad") {
+    return "Ce créneau semble peu confortable si tu cherches une session simple et fluide.";
+  }
+  return "Ce créneau reste difficile à qualifier précisément avec les données disponibles.";
 }
 
 function buildWindContext(input: SummaryInput): WindContext {
