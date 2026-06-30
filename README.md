@@ -47,11 +47,18 @@ CRON_SECRET=
 
 - `supabase/migrations/001_initial_schema.sql`
 - `supabase/migrations/002_seed_spots.sql`
+- `supabase/migrations/003_seed_more_atlantic_spots.sql`
 
 5. Démarrer :
 
 ```bash
 npm run dev
+```
+
+Pour travailler avec l’environnement de test local sur le port `3001` :
+
+```bash
+npm run dev:test
 ```
 
 ## Environnements
@@ -190,12 +197,19 @@ Garde les URL localhost seulement pour le développement/test.
 
 ### Branche de déploiement Vercel
 
-Vercel peut déployer n’importe quelle branche GitHub comme branche de production. Par convention, beaucoup de projets utilisent `main`, mais ce projet peut aussi utiliser :
+Organisation actuelle du dépôt :
 
-- `test` : environnement local/staging et essais
-- `prod` : branche reliée à la production Vercel
+- `main` : branche de production reliée à Vercel
+- `test` : branche pour les essais locaux avec `.env.test`, Supabase test et `http://localhost:3001`
 
-Dans Vercel > Project > Settings > Git, configure `Production Branch` sur `prod` si tu veux garder `main` comme base stable séparée.
+Dans Vercel > Project > Settings > Git, configure `Production Branch` sur `main`.
+
+La branche `test` ne contient pas les secrets : garde les vraies valeurs dans `.env.test`, qui est ignoré par Git. Pour l’utiliser localement :
+
+```bash
+git checkout test
+npm run dev:test
+```
 
 ## GitHub
 
