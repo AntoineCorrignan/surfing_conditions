@@ -1,14 +1,36 @@
 import type { ConditionLabel, Spot, SpotCondition, SurfLevel } from "@/types/domain";
 
 type SummaryInput = {
-  spot: Pick<Spot, "name" | "region" | "country" | "recommended_level">;
+  spot: Pick<
+    Spot,
+    | "name"
+    | "region"
+    | "country"
+    | "recommended_level"
+    | "beach_orientation_deg"
+    | "ideal_wind_direction_min_deg"
+    | "ideal_wind_direction_max_deg"
+    | "ideal_wind_speed_max_kmh"
+  >;
   condition: Partial<SpotCondition> | null;
   score: number | null;
   label: ConditionLabel;
   reasons?: string[];
   tideTrend?: "rising" | "falling" | "stable" | "unknown";
+  windContext?: WindContext;
   userLevel?: SurfLevel | null;
   boardModel?: string | null;
+};
+
+type WindContext = {
+  relationToSpot: "offshore" | "cross_offshore" | "cross_shore" | "cross_onshore" | "onshore" | "unknown";
+  relationLabelFr: string;
+  isInIdealDirectionRange: boolean | null;
+  beachOrientationDeg: number | null;
+  windDirectionDeg: number | null;
+  windSpeedKmh: number | null;
+  idealWindDirectionRangeDeg: { min: number; max: number } | null;
+  idealWindSpeedMaxKmh: number | null;
 };
 
 const labelFr: Record<ConditionLabel, string> = {
@@ -32,6 +54,9 @@ const systemPrompt = [
   "Explique pourquoi les conditions sont bonnes, moyennes ou mauvaises avec des phrases naturelles.",
   "Intègre le niveau utilisateur et la planche quand ils existent, sans répéter la formule 'par rapport au profil'.",
   "Utilise des formulations concrètes comme : 'Le vent est autour de 25 km/h, ce qui risque de rendre le plan d’eau plus brouillon', ou 'La houle de 0,8 m devrait rester accessible'.",
+  "Utilise windContext pour commenter le vent : offshore ou cross-offshore est généralement plus propre, onshore ou cross-onshore peut rendre le plan d’eau plus clapoteux ou brouillon, cross-shore peut ajouter du travers.",
+  "Si windContext.isInIdealDirectionRange vaut true, tu peux dire que l’orientation du vent correspond à la plage idéale du spot. Si false, explique que l’orientation est moins favorable.",
+  "Ne déduis pas offshore/onshore toi-même depuis les degrés si windContext.relationToSpot vaut unknown.",
   "Si tideTrend vaut rising, falling ou stable, tu peux parler de marée montante, descendante ou stable. Si tideTrend vaut unknown, ne parle pas de marée montante ou descendante.",
   "Ne qualifie jamais la marée d'idéale sans lier cette phrase à ideal_tide ou à une donnée fournie.",
   "Ne fais pas une liste technique champ par champ : écris un petit paragraphe fluide de 4 à 6 phrases.",
@@ -42,25 +67,26 @@ const systemPrompt = [
 ].join(" ");
 
 export async function generateSurfSummary(input: SummaryInput) {
+  const preparedInput = { ...input, windContext: input.windContext ?? buildWindContext(input) };
   const provider = process.env.LLM_PROVIDER?.toLowerCase();
   const apiKey = process.env.LLM_API_KEY;
   const model = process.env.LLM_MODEL;
 
   if (!provider || !apiKey || !model) {
     return {
-      summary: buildRuleBasedSummary(input),
+      summary: buildRuleBasedSummary(preparedInput),
       model: "local-rules",
       isFallback: true
     };
   }
 
   if (provider === "gemini") {
-    return generateGeminiSummary(input, apiKey, model);
+    return generateGeminiSummary(preparedInput, apiKey, model);
   }
 
   if (provider !== "openai") {
     return {
-      summary: buildRuleBasedSummary(input),
+      summary: buildRuleBasedSummary(preparedInput),
       model: "local-rules",
       isFallback: true
     };
@@ -79,7 +105,7 @@ export async function generateSurfSummary(input: SummaryInput) {
           role: "system",
           content: systemPrompt
         },
-        { role: "user", content: JSON.stringify(input) }
+        { role: "user", content: JSON.stringify(preparedInput) }
       ],
       temperature: 0.3,
       max_tokens: 520
@@ -87,13 +113,13 @@ export async function generateSurfSummary(input: SummaryInput) {
   });
 
   if (!response.ok) {
-    return { summary: buildRuleBasedSummary(input), model: "local-rules", isFallback: true };
+    return { summary: buildRuleBasedSummary(preparedInput), model: "local-rules", isFallback: true };
   }
 
   const payload = await response.json();
   const summary = normalizeSummary(payload.choices?.[0]?.message?.content);
   return {
-    summary: summary || buildRuleBasedSummary(input),
+    summary: summary || buildRuleBasedSummary(preparedInput),
     model,
     isFallback: !summary
   };
@@ -161,6 +187,7 @@ function buildRuleBasedSummary(input: SummaryInput) {
   const waveHeight = condition?.swell_wave_height_m ?? condition?.wave_height_m;
   const wavePeriod = condition?.swell_wave_period_s ?? condition?.wave_period_s;
   const tideSentence = buildTideSentence(input);
+  const windSentence = buildWindSentence(input);
   const level = input.userLevel ? surfLevelFr[input.userLevel] : surfLevelFr[input.spot.recommended_level];
   const lines = [
     `À ${input.spot.name}, ce créneau ressort avec des conditions ${labelFr[input.label]}${input.score == null ? "" : ` (${input.score}/100)`}.`,
@@ -170,9 +197,7 @@ function buildRuleBasedSummary(input: SummaryInput) {
     wavePeriod != null
       ? `La période de ${wavePeriod.toFixed(0)} s donne une idée de l'énergie : ${wavePeriod >= 12 ? "les vagues peuvent pousser davantage" : "les vagues devraient être moins puissantes et plus tolérantes"}.`
       : "Période de houle non disponible.",
-    condition?.wind_speed_kmh != null
-      ? `Le vent autour de ${condition.wind_speed_kmh.toFixed(0)} km/h ${condition.wind_speed_kmh > 22 ? "peut rendre le plan d'eau brouillon et compliquer la lecture des sections" : "ne devrait pas trop casser la lisibilité du plan d'eau"}.`
-      : "Vent non disponible.",
+    windSentence,
     tideSentence,
     input.boardModel
       ? `Avec ${input.boardModel}, le créneau semble surtout à juger sur la facilité de départ, la tenue de ligne et la puissance indiquées par ces valeurs.`
@@ -181,6 +206,57 @@ function buildRuleBasedSummary(input: SummaryInput) {
   ].filter(Boolean);
 
   return lines.join(" ");
+}
+
+function buildWindContext(input: SummaryInput): WindContext {
+  const beachOrientationDeg = input.spot.beach_orientation_deg ?? null;
+  const windDirectionDeg = input.condition?.wind_direction_deg ?? null;
+  const windSpeedKmh = input.condition?.wind_speed_kmh ?? null;
+  const idealWindDirectionRangeDeg =
+    input.spot.ideal_wind_direction_min_deg == null || input.spot.ideal_wind_direction_max_deg == null
+      ? null
+      : {
+          min: input.spot.ideal_wind_direction_min_deg,
+          max: input.spot.ideal_wind_direction_max_deg
+        };
+  const relationToSpot = getWindRelationToSpot(windDirectionDeg, beachOrientationDeg);
+
+  return {
+    relationToSpot,
+    relationLabelFr: windRelationLabelFr(relationToSpot),
+    isInIdealDirectionRange: idealWindDirectionRangeDeg
+      ? directionInRange(windDirectionDeg, idealWindDirectionRangeDeg.min, idealWindDirectionRangeDeg.max)
+      : null,
+    beachOrientationDeg,
+    windDirectionDeg,
+    windSpeedKmh,
+    idealWindDirectionRangeDeg,
+    idealWindSpeedMaxKmh: input.spot.ideal_wind_speed_max_kmh ?? null
+  };
+}
+
+function buildWindSentence(input: SummaryInput) {
+  const wind = input.windContext ?? buildWindContext(input);
+  if (wind.windSpeedKmh == null || wind.windDirectionDeg == null) return "Vent non disponible.";
+
+  const speed = wind.windSpeedKmh.toFixed(0);
+  const direction = wind.windDirectionDeg.toFixed(0);
+  const idealDirection = wind.isInIdealDirectionRange === true
+    ? "Cette orientation correspond à la plage idéale du spot"
+    : wind.isInIdealDirectionRange === false
+      ? "Cette orientation sort de la plage idéale du spot"
+      : "La plage idéale de vent du spot n'est pas disponible";
+
+  if (wind.relationToSpot === "offshore" || wind.relationToSpot === "cross_offshore") {
+    return `Le vent est ${wind.relationLabelFr} autour de ${speed} km/h, venant de ${direction}°, ce qui va plutôt dans le sens d'un plan d'eau plus propre. ${idealDirection}.`;
+  }
+  if (wind.relationToSpot === "onshore" || wind.relationToSpot === "cross_onshore") {
+    return `Le vent est ${wind.relationLabelFr} autour de ${speed} km/h, venant de ${direction}°, ce qui peut pousser dans les vagues et rendre les sections plus brouillonnes. ${idealDirection}.`;
+  }
+  if (wind.relationToSpot === "cross_shore") {
+    return `Le vent est de travers autour de ${speed} km/h, venant de ${direction}°, ce qui peut ajouter du clapot et compliquer la tenue de ligne. ${idealDirection}.`;
+  }
+  return `Le vent est autour de ${speed} km/h depuis ${direction}°, mais l'orientation du spot ne permet pas de qualifier clairement son effet.`;
 }
 
 function buildTideSentence(input: SummaryInput) {
@@ -196,4 +272,41 @@ function buildTideSentence(input: SummaryInput) {
     return `La marée bouge peu autour de ${tideHeight.toFixed(1)} m, donc ce facteur devrait moins changer le ressenti du créneau.`;
   }
   return `La hauteur de marée est autour de ${tideHeight.toFixed(1)} m, mais la tendance montante ou descendante n'est pas disponible.`;
+}
+
+function getWindRelationToSpot(
+  windDirectionDeg: number | null | undefined,
+  beachOrientationDeg: number | null | undefined
+): WindContext["relationToSpot"] {
+  if (windDirectionDeg == null || beachOrientationDeg == null) return "unknown";
+  const diff = angleDiff(windDirectionDeg, beachOrientationDeg);
+  if (diff <= 35) return "onshore";
+  if (diff < 80) return "cross_onshore";
+  if (diff <= 100) return "cross_shore";
+  if (diff < 145) return "cross_offshore";
+  return "offshore";
+}
+
+function windRelationLabelFr(relation: WindContext["relationToSpot"]) {
+  const labels: Record<WindContext["relationToSpot"], string> = {
+    offshore: "offshore",
+    cross_offshore: "cross-offshore",
+    cross_shore: "de travers",
+    cross_onshore: "cross-onshore",
+    onshore: "onshore",
+    unknown: "d'orientation non qualifiée"
+  };
+  return labels[relation];
+}
+
+function angleDiff(a: number, b: number) {
+  const diff = Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  return diff;
+}
+
+function directionInRange(direction: number | null | undefined, min: number, max: number) {
+  if (direction == null) return null;
+  const normalized = ((direction % 360) + 360) % 360;
+  if (min <= max) return normalized >= min && normalized <= max;
+  return normalized >= min || normalized <= max;
 }
