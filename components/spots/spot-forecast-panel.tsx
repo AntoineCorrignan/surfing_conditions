@@ -19,8 +19,8 @@ export function SpotForecastPanel({ spotId, conditions }: Props) {
   );
   const now = useMemo(() => new Date(), []);
   const futureConditions = useMemo(() => {
-    const start = startOfCurrentHour(now).getTime();
-    const end = addDays(now, 5).getTime();
+    const start = startOfToday(now).getTime();
+    const end = addDays(startOfToday(now), 6).getTime();
     return orderedConditions.filter((condition) => {
       const time = new Date(condition.forecast_time).getTime();
       return time >= start && time < end;
@@ -31,16 +31,18 @@ export function SpotForecastPanel({ spotId, conditions }: Props) {
   const [selectedDay, setSelectedDay] = useState(() => dayKey(defaultCondition?.forecast_time ?? futureConditions[0]?.forecast_time));
   const [selectedSlot, setSelectedSlot] = useState(() => slotKey(defaultCondition?.forecast_time ?? futureConditions[0]?.forecast_time));
 
-  const days = useMemo(() => unique(futureConditions.map((condition) => dayKey(condition.forecast_time))).slice(0, 5), [futureConditions]);
+  const days = useMemo(() => unique(futureConditions.map((condition) => dayKey(condition.forecast_time))).slice(0, 6), [futureConditions]);
   const dayConditions = useMemo(
     () => futureConditions.filter((condition) => dayKey(condition.forecast_time) === selectedDay),
     [futureConditions, selectedDay]
   );
   const slots = useMemo(
     () =>
-      dayConditions
-        .filter((condition) => new Date(condition.forecast_time).getHours() % 3 === slotOffset)
-        .map((condition) => slotKey(condition.forecast_time)),
+      unique(
+        dayConditions
+          .filter((condition) => new Date(condition.forecast_time).getHours() % 3 === slotOffset)
+          .map((condition) => slotKey(condition.forecast_time))
+      ),
     [dayConditions, slotOffset]
   );
   const selectedCondition = useMemo(
@@ -189,9 +191,9 @@ function formatMetric(value: number | null | undefined, unit: string) {
   return value == null ? "n/a" : `${Number(value).toFixed(unit === "km/h" ? 0 : 1)} ${unit}`;
 }
 
-function startOfCurrentHour(date: Date) {
+function startOfToday(date: Date) {
   const next = new Date(date);
-  next.setMinutes(0, 0, 0);
+  next.setHours(0, 0, 0, 0);
   return next;
 }
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { SessionTimeout } from "@/components/auth/session-timeout";
 import { SiteHeader } from "@/components/site-header";
 
 export const metadata: Metadata = {
@@ -11,6 +12,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="fr">
       <body>
+        <SessionTimeout />
         <SiteHeader />
         {children}
       </body>

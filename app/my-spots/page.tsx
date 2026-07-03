@@ -27,7 +27,7 @@ export default async function MySpotsPage({ searchParams }: { searchParams: Prom
   const conditionRows = (conditions ?? []) as SpotCondition[];
   const latest = new Map<string, SpotCondition>();
   for (const condition of conditionRows) {
-    if (!latest.has(condition.spot_id)) latest.set(condition.spot_id, condition);
+    latest.set(condition.spot_id, closestToNow(latest.get(condition.spot_id), condition));
   }
 
   const filtered = spotRows.filter((spot) => {
@@ -81,4 +81,13 @@ export default async function MySpotsPage({ searchParams }: { searchParams: Prom
       </div>
     </main>
   );
+}
+
+function closestToNow(current: SpotCondition | undefined, candidate: SpotCondition) {
+  if (!current) return candidate;
+
+  const now = Date.now();
+  const currentDistance = Math.abs(new Date(current.forecast_time).getTime() - now);
+  const candidateDistance = Math.abs(new Date(candidate.forecast_time).getTime() - now);
+  return candidateDistance < currentDistance ? candidate : current;
 }

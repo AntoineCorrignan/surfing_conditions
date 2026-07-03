@@ -10,5 +10,5 @@ export async function POST(request: Request) {
   }
 
   const result = await syncSurfConditions();
-  return NextResponse.json(result);
+  return NextResponse.json(result, { status: result.status === "success" ? 200 : 500 });
 }

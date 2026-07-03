@@ -26,7 +26,7 @@ async function fetchJson(url: string) {
 }
 
 export async function fetchOpenMeteoForecast(spot: Pick<Spot, "latitude" | "longitude">) {
-  const params = `latitude=${spot.latitude}&longitude=${spot.longitude}&timezone=Europe%2FParis&forecast_days=5`;
+  const params = `latitude=${spot.latitude}&longitude=${spot.longitude}&timezone=Europe%2FParis&forecast_days=6`;
   const marineBaseUrl = process.env.OPEN_METEO_MARINE_BASE_URL ?? "https://marine-api.open-meteo.com/v1/marine";
   const weatherBaseUrl = process.env.OPEN_METEO_WEATHER_BASE_URL ?? "https://api.open-meteo.com/v1/forecast";
   const [marine, weather] = await Promise.all([
@@ -36,7 +36,7 @@ export async function fetchOpenMeteoForecast(spot: Pick<Spot, "latitude" | "long
 
   const times = (marine.hourly?.time ?? weather.hourly?.time ?? []) as string[];
 
-  return times.slice(0, 120).map((time, index) => ({
+  return times.slice(0, 144).map((time, index) => ({
     forecast_time: new Date(time).toISOString(),
     wave_height_m: numberAt(marine.hourly?.wave_height, index),
     wave_direction_deg: intAt(marine.hourly?.wave_direction, index),

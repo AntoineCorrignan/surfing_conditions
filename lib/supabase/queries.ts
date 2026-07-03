@@ -1,4 +1,4 @@
-import type { SpotWithLatestCondition } from "@/types/domain";
+import type { SpotCondition, SpotWithLatestCondition } from "@/types/domain";
 import { createSupabaseServerClient } from "./server";
 
 export async function getSpotsWithLatestConditions(): Promise<SpotWithLatestCondition[]> {
@@ -25,7 +25,8 @@ export async function getSpotsWithLatestConditions(): Promise<SpotWithLatestCond
 
   const latestBySpot = new Map<string, SpotWithLatestCondition["latest_condition"]>();
   for (const condition of conditions ?? []) {
-    if (!latestBySpot.has(condition.spot_id)) latestBySpot.set(condition.spot_id, condition);
+    const current = latestBySpot.get(condition.spot_id);
+    latestBySpot.set(condition.spot_id, closestToNow(current, condition));
   }
 
   return spots.map((spot) => ({
@@ -47,12 +48,16 @@ export async function getSpotBySlug(slug: string) {
 
   if (error) return null;
 
+  const forecastStart = startOfToday();
+  const forecastEnd = addDays(forecastStart, 6);
   const { data: conditions } = await supabase
     .from("spot_conditions")
     .select("*")
     .eq("spot_id", spot.id)
+    .gte("forecast_time", forecastStart.toISOString())
+    .lt("forecast_time", forecastEnd.toISOString())
     .order("forecast_time", { ascending: true })
-    .limit(120);
+    .limit(144);
 
   return {
     ...spot,
@@ -60,4 +65,25 @@ export async function getSpotBySlug(slug: string) {
     longitude: Number(spot.longitude),
     conditions: conditions ?? []
   };
+}
+
+function closestToNow(current: SpotCondition | null | undefined, candidate: SpotCondition) {
+  if (!current) return candidate;
+
+  const now = Date.now();
+  const currentDistance = Math.abs(new Date(current.forecast_time).getTime() - now);
+  const candidateDistance = Math.abs(new Date(candidate.forecast_time).getTime() - now);
+  return candidateDistance < currentDistance ? candidate : current;
+}
+
+function startOfToday() {
+  const date = new Date();
+  date.setHours(0, 0, 0, 0);
+  return date;
+}
+
+function addDays(date: Date, days: number) {
+  const next = new Date(date);
+  next.setDate(next.getDate() + days);
+  return next;
 }

@@ -98,7 +98,7 @@ Pour Supabase Cron, planifier deux appels HTTP vers `/api/sync-conditions` avec 
 
 ### GitHub Actions
 
-Le workflow `.github/workflows/sync-surf-conditions.yml` est prêt. Il tourne toutes les heures côté GitHub, mais ne déclenche réellement la synchronisation qu’à `00:00` et `12:00` heure Europe/Paris. Cela évite les décalages liés au passage heure d’été / heure d’hiver.
+Le workflow `.github/workflows/sync-surf-conditions.yml` est prêt. GitHub Actions planifie les cron en UTC, donc le workflow écoute les heures UTC candidates pour `00:00` et `12:00` Europe/Paris en heure d’été et en heure d’hiver, puis vérifie l’heure locale avant d’appeler l’API. Cela évite les décalages liés au passage heure d’été / heure d’hiver sans créer un run GitHub toutes les heures.
 
 Configurer les secrets GitHub du dépôt :
 
